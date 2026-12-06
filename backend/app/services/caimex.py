@@ -82,7 +82,7 @@ class CaimexClient:
         user = {"role": "user", "content": json.dumps(problem, ensure_ascii=False)}
 
         try:
-            with httpx.Client(timeout=60.0) as client:
+            with httpx.Client(timeout=httpx.Timeout(45.0, connect=5.0)) as client:
                 response = client.post(
                     f"{self.base_url}/chat/completions",
                     headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
@@ -93,9 +93,15 @@ class CaimexClient:
                         "temperature": 0.2,
                     },
                 )
+        except httpx.TimeoutException as exc:
+            raise CaimexServiceError("CAIMEX request timed out") from exc
         except httpx.RequestError as exc:
             raise CaimexServiceError("CAIMEX service is unreachable") from exc
 
+        if response.status_code in {401, 403}:
+            raise CaimexServiceError("CAIMEX rejected the API credentials")
+        if response.status_code == 429:
+            raise CaimexServiceError("CAIMEX request rate limit was reached")
         if response.status_code >= 400:
             raise CaimexServiceError(f"CAIMEX returned HTTP {response.status_code}")
 

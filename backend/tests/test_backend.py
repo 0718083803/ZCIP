@@ -28,7 +28,6 @@ from backend.app.models import (
     ProblemCluster,
     Province,
     Ward,
-    ProblemAnalysis,
 )
 
 
@@ -280,6 +279,18 @@ def test_malformed_ai_response_handling():
         parse_ai_response("{not valid json")
 
 
+def test_ai_response_defaults_optional_fields():
+    parsed = parse_ai_response({"classification": "Water", "summary": "Reported challenge."})
+    assert parsed.hypotheses == []
+    assert parsed.opportunities == []
+    assert parsed.missing_information == []
+
+
+def test_invalid_structured_ai_response_is_rejected():
+    with pytest.raises(CaimexServiceError, match="analysis schema"):
+        parse_ai_response({"classification": "Water", "opportunities": [{"title": ""}]})
+
+
 def test_caimex_timeout_handling(monkeypatch):
     class TimeoutClient:
         def __init__(self, *_args, **_kwargs):
@@ -297,7 +308,70 @@ def test_caimex_timeout_handling(monkeypatch):
     monkeypatch.setenv("CAIMEX_API_KEY", "test-key")
     monkeypatch.setattr(httpx, "Client", TimeoutClient)
 
-    with pytest.raises(CaimexServiceError, match="unreachable"):
+    with pytest.raises(CaimexServiceError, match="timed out"):
+        CaimexClient().analyze(valid_problem())
+
+
+def test_caimex_openai_compatible_request_and_response(monkeypatch):
+    captured = {}
+
+    class StubClient:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, url, headers, json):
+            captured.update(url=url, headers=headers, body=json)
+            return httpx.Response(200, json={
+                "choices": [{
+                    "message": {
+                        "content": (
+                            '{"classification":"Water","summary":"A reported water challenge.",'
+                            '"hypotheses":["Maintenance may be inconsistent"],'
+                            '"opportunities":[{"title":"Explore maintenance planning"}]}'
+                        ),
+                    },
+                }],
+            })
+
+    monkeypatch.setenv("CAIMEX_API_KEY", "test-key")
+    monkeypatch.setenv("CAIMEX_BASE_URL", "https://api.caimex.ai/v1")
+    monkeypatch.setenv("CAIMEX_MODEL", "caimex/auto")
+    monkeypatch.setattr(httpx, "Client", StubClient)
+
+    result = CaimexClient().analyze(valid_problem())
+
+    assert result.summary == "A reported water challenge."
+    assert result.hypotheses == ["Maintenance may be inconsistent"]
+    assert captured["url"] == "https://api.caimex.ai/v1/chat/completions"
+    assert captured["body"]["model"] == "caimex/auto"
+    assert captured["body"]["response_format"] == {"type": "json_object"}
+    assert captured["headers"]["Authorization"] == "Bearer test-key"
+
+
+def test_caimex_rejects_invalid_credentials_safely(monkeypatch):
+    class UnauthorizedClient:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, *_args, **_kwargs):
+            return httpx.Response(401, json={"error": "invalid API key"})
+
+    monkeypatch.setenv("CAIMEX_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "Client", UnauthorizedClient)
+
+    with pytest.raises(CaimexServiceError, match="rejected the API credentials"):
         CaimexClient().analyze(valid_problem())
 
 

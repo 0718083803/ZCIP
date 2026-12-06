@@ -18,7 +18,7 @@ ZCIP is an active development project, not a production-ready public service. Th
 
 ## Not currently available or verified
 
-- CAIMEX is not configured in the supplied environment. Provider integration code exists, but live CAIMEX analysis is not enabled or verified.
+- The backend is configured for the CAIMEX OpenAI-compatible API. The provider model catalog lists `caimex/auto`, but no local API key is configured; genuine completion requests remain unverified.
 - No genuine community submissions or cluster intelligence are present in the supplied database.
 - No production hosting, database service, account system, role-based access control, or deployment automation is included.
 - The development shared-key behavior is not a substitute for production identity/authentication.
@@ -46,6 +46,20 @@ community evidence and human review; it is not a verified fact or guaranteed sol
 The brief is read from the existing analysis and opportunity records. It does not trigger a
 provider request on page load, so unavailable credentials or provider failures leave the original
 submission visible with a clear not-analysed or provider-unavailable state.
+
+### Provider configuration and cost
+
+The integration calls CAIMEX at `https://api.caimex.ai/v1/chat/completions`; this is CAIMEX's
+service, not OpenRouter. It uses a chat-completions request with JSON response mode. The configured
+model is selected independently with backend-only `CAIMEX_MODEL`; the current default `caimex/auto`
+is listed by CAIMEX's [`/v1/models` catalog](https://api.caimex.ai/v1/models). Configure the key
+only in the root `.env` as `CAIMEX_API_KEY`; it is not exposed to the frontend.
+
+The catalog does not publish pricing for `caimex/auto`, so its operating cost cannot be estimated
+from available metadata. As a reference only, the catalog lists `glm-5.3-flash` at $0.45 per
+million input tokens and $0.80 per million output tokens: a 2,000-input/1,000-output-token request
+would be approximately $0.0017. Provider prices and model availability can change. No genuine
+completion request has been verified in this environment because no local key is configured.
 
 ## Local setup
 
@@ -142,9 +156,9 @@ Backend tests use temporary SQLite databases. Tests must not write to the local 
 | `APP_ENV` | Select development/production administrative behavior | `development` |
 | `ADMIN_API_KEY` | Shared key for administrative mutations | Empty in template; required for production protected operations |
 | `VITE_API_BASE_URL` | Public backend origin consumed by frontend build | `http://127.0.0.1:8000` |
-| `CAIMEX_API_KEY` | Optional provider credential | Not provided; live provider use is disabled |
+| `CAIMEX_API_KEY` | Backend-only provider credential | Empty in template; required for live CAIMEX requests |
 | `CAIMEX_BASE_URL` | Provider endpoint | `https://api.caimex.ai/v1` |
-| `CAIMEX_MODEL` | Provider model identifier | `caimex/auto` |
+| `CAIMEX_MODEL` | Provider model identifier | `caimex/auto` (listed by current CAIMEX model catalog) |
 
 Never expose `ADMIN_API_KEY` or `CAIMEX_API_KEY` to browser code, logs, screenshots, source control, or `VITE_*` variables.
 
