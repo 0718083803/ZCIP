@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import AuditLog, ChallengeInterest, CommunityProblem, Country, District, InnovationOpportunity, Locality, ProblemAnalysis, Province, SolutionProposal, Ward
-from ..schemas import InterestCreate, PaginatedProblemOut, ProblemCreate, ProblemOut, ProblemStatusUpdate, ProposalCreate
+from ..schemas import ChallengeBriefOut, InterestCreate, PaginatedProblemOut, ProblemCreate, ProblemOut, ProblemStatusUpdate, ProposalCreate
 from ..services.caimex import CaimexError, CaimexMissingKeyError, CaimexServiceError, CaimexClient
 from ..services.clustering import suggest_problem_clusters
 
@@ -40,6 +40,58 @@ def problem_dict(problem: CommunityProblem) -> dict:
         "additional_context": problem.additional_context,
         "people_affected": problem.people_affected,
     }
+
+
+def stored_json_list(value):
+    if not value:
+        return []
+    if isinstance(value, list):
+        return value
+    try:
+        parsed = json.loads(value)
+        return parsed if isinstance(parsed, list) else []
+    except (TypeError, json.JSONDecodeError):
+        return []
+
+
+@router.get("/{problem_id}/challenge-brief", response_model=ChallengeBriefOut)
+def get_challenge_brief(problem_id: str, db: Session = Depends(get_db)):
+    problem = db.query(CommunityProblem).filter(CommunityProblem.id == problem_id).first()
+    if not problem:
+        raise HTTPException(status_code=404, detail="Problem not found")
+
+    if problem.analysis:
+        summary = problem.analysis.summary or ""
+        factors = stored_json_list(problem.analysis.hypotheses)
+        further_investigation = stored_json_list(problem.analysis.further_investigation)
+        missing_information = stored_json_list(problem.analysis.missing_information)
+        directions = [item.title for item in problem.opportunities[:3] if item.title]
+        questions = []
+        for item in further_investigation + missing_information:
+            if item and item not in questions:
+                questions.append(item)
+        limitations = []
+        for item in problem.opportunities:
+            for limitation in stored_json_list(item.limitations):
+                if limitation and limitation not in limitations:
+                    limitations.append(limitation)
+        for item in missing_information:
+            if item and item not in limitations:
+                limitations.append(item)
+
+        status_value = "AVAILABLE" if summary and (factors or directions or questions) else "INCOMPLETE"
+        return ChallengeBriefOut(
+            status=status_value,
+            problem_summary=summary,
+            possible_contributing_factors=factors[:8],
+            innovation_directions=directions,
+            investigation_questions=questions[:12],
+            limitations=limitations[:12],
+        )
+
+    if problem.analysis_error:
+        return ChallengeBriefOut(status="PROVIDER_UNAVAILABLE")
+    return ChallengeBriefOut(status="NOT_ANALYSED")
 
 
 @router.post("", status_code=201, response_model=ProblemOut)

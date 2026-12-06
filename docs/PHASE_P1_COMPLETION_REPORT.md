@@ -16,6 +16,7 @@ P1 Milestone 1 focused on database and retry reliability. It adds a repeatable S
 - Three retry attempts per five-minute window.
 - Provider failures preserve existing successful analysis and return generic public status.
 - Atomic successful retry replacement of analysis and opportunities.
+- Persisted analysis is presented as an AI Challenge Brief without triggering provider calls during detail-page reads.
 - 503 database health responses.
 - Cluster lifecycle status literals.
 

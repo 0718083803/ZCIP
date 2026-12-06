@@ -6,27 +6,27 @@ import json
 
 
 class OpportunitySchema(BaseModel):
-    title: str
-    description: str = ""
-    approaches: list[str] = Field(default_factory=list)
-    skills: list[str] = Field(default_factory=list)
-    beneficiaries: list[str] = Field(default_factory=list)
-    considerations: list[str] = Field(default_factory=list)
-    limitations: list[str] = Field(default_factory=list)
-    risks: list[str] = Field(default_factory=list)
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=1000)
+    approaches: list[str] = Field(default_factory=list, max_length=5)
+    skills: list[str] = Field(default_factory=list, max_length=8)
+    beneficiaries: list[str] = Field(default_factory=list, max_length=8)
+    considerations: list[str] = Field(default_factory=list, max_length=8)
+    limitations: list[str] = Field(default_factory=list, max_length=8)
+    risks: list[str] = Field(default_factory=list, max_length=8)
 
 
 class AIAnalysisSchema(BaseModel):
-    classification: str
-    summary: str
-    known_information: list[str] = Field(default_factory=list)
-    hypotheses: list[str] = Field(default_factory=list)
-    potential_impacts: list[str] = Field(default_factory=list)
-    missing_information: list[str] = Field(default_factory=list)
-    further_investigation: list[str] = Field(default_factory=list)
-    opportunities: list[OpportunitySchema] = Field(default_factory=list)
-    solution_brief: str = ""
-    related_theme: list[str] = Field(default_factory=list)
+    classification: str = Field(min_length=1, max_length=200)
+    summary: str = Field(min_length=1, max_length=2000)
+    known_information: list[str] = Field(default_factory=list, max_length=12)
+    hypotheses: list[str] = Field(default_factory=list, max_length=8)
+    potential_impacts: list[str] = Field(default_factory=list, max_length=8)
+    missing_information: list[str] = Field(default_factory=list, max_length=12)
+    further_investigation: list[str] = Field(default_factory=list, max_length=12)
+    opportunities: list[OpportunitySchema] = Field(default_factory=list, max_length=3)
+    solution_brief: str = Field(default="", max_length=3000)
+    related_theme: list[str] = Field(default_factory=list, max_length=10)
 
 
 class ProblemCreate(BaseModel):
@@ -98,6 +98,15 @@ class OpportunityOut(BaseModel):
             return parsed if isinstance(parsed, list) else []
         except (TypeError, json.JSONDecodeError):
             return []
+
+
+class ChallengeBriefOut(BaseModel):
+    status: Literal["AVAILABLE", "INCOMPLETE", "NOT_ANALYSED", "PROVIDER_UNAVAILABLE"]
+    problem_summary: str = ""
+    possible_contributing_factors: list[str] = Field(default_factory=list, max_length=8)
+    innovation_directions: list[str] = Field(default_factory=list, max_length=3)
+    investigation_questions: list[str] = Field(default_factory=list, max_length=12)
+    limitations: list[str] = Field(default_factory=list, max_length=12)
 
 
 class AnalysisOut(BaseModel):

@@ -28,6 +28,7 @@ from backend.app.models import (
     ProblemCluster,
     Province,
     Ward,
+    ProblemAnalysis,
 )
 
 
@@ -210,6 +211,62 @@ def test_ai_response_parsing():
     text = '```json\n{"classification":"Water","summary":"Summary","known_information":[],"hypotheses":[],"potential_impacts":[],"missing_information":[],"further_investigation":[],"opportunities":[],"solution_brief":"Brief","related_theme":["water"]}\n```'
     parsed = parse_ai_response(text)
     assert parsed.classification == "Water"
+
+
+def test_challenge_brief_uses_persisted_analysis(client, monkeypatch):
+    monkeypatch.setattr(CaimexClient, "analyze", lambda self, problem: AIAnalysisSchema(
+        classification="Water",
+        summary="Water interruptions affect reliable access.",
+        hypotheses=["Maintenance may be inconsistent"],
+        missing_information=["How often outages occur"],
+        further_investigation=["Which households are most affected?"],
+        opportunities=[{
+            "title": "Community maintenance planning",
+            "description": "Explore practical maintenance support.",
+            "limitations": ["Results depend on local participation"],
+        }],
+        solution_brief="Investigate first.",
+        related_theme=["water"],
+    ))
+    submitted = client.post("/api/problems", json=valid_problem())
+    problem_id = submitted.json()["id"]
+
+    response = client.get(f"/api/problems/{problem_id}/challenge-brief")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "AVAILABLE"
+    assert body["problem_summary"] == "Water interruptions affect reliable access."
+    assert body["possible_contributing_factors"] == ["Maintenance may be inconsistent"]
+    assert body["innovation_directions"] == ["Community maintenance planning"]
+    assert "Which households are most affected?" in body["investigation_questions"]
+
+
+def test_challenge_brief_states(client, monkeypatch):
+    monkeypatch.setattr(CaimexClient, "analyze", lambda self, problem: (_ for _ in ()).throw(CaimexMissingKeyError("missing")))
+    submitted = client.post("/api/problems", json=valid_problem())
+    unavailable = client.get(f"/api/problems/{submitted.json()['id']}/challenge-brief")
+    assert unavailable.status_code == 200
+    assert unavailable.json()["status"] == "PROVIDER_UNAVAILABLE"
+
+    db = SessionLocal()
+    try:
+        unanalysed = CommunityProblem(
+            title="Unanalysed", description="A submitted challenge", province="Harare",
+            district="Harare Test District", sector="Public services",
+            status="PENDING_ANALYSIS", analysis_status="PENDING_ANALYSIS",
+        )
+        db.add(unanalysed)
+        db.commit()
+        db.refresh(unanalysed)
+        unanalysed_id = unanalysed.id
+    finally:
+        db.close()
+
+    response = client.get(f"/api/problems/{unanalysed_id}/challenge-brief")
+    assert response.status_code == 200
+    assert response.json()["status"] == "NOT_ANALYSED"
+    assert client.get("/api/problems/missing/challenge-brief").status_code == 404
 
 
 def test_missing_key_error(monkeypatch):

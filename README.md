@@ -35,6 +35,18 @@ ZCIP is an active development project, not a production-ready public service. Th
 - Python 3.10 or later (use a runtime compatible with the pinned/ranged packages in `backend/requirements.txt`).
 - Node.js and npm versions supported by the frontend dependencies.
 
+## AI Challenge Brief
+
+Each community problem detail can present an AI Challenge Brief derived from the persisted
+CAIMEX analysis. It summarizes the submitted challenge, labels possible contributing factors
+as hypotheses, lists innovation directions, identifies questions for further investigation,
+and displays any known limitations. The information is preliminary and must be assessed against
+community evidence and human review; it is not a verified fact or guaranteed solution path.
+
+The brief is read from the existing analysis and opportunity records. It does not trigger a
+provider request on page load, so unavailable credentials or provider failures leave the original
+submission visible with a clear not-analysed or provider-unavailable state.
+
 ## Local setup
 
 Run commands from the repository root unless noted.

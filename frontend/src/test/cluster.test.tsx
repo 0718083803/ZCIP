@@ -96,6 +96,91 @@ describe('Zimbabwe problem report form', () => {
   })
 })
 
+describe('AI Challenge Brief', () => {
+  const problem = {
+    id: 'problem-brief',
+    title: 'Intermittent borehole',
+    description: 'The community borehole stops operating during dry periods.',
+    province: 'Masvingo',
+    district: 'Masvingo',
+    sector: 'Water',
+    is_demo: false,
+    status: 'AWAITING_VERIFICATION',
+    verification_status: 'UNVERIFIED',
+    analysis_status: 'COMPLETED',
+    created_at: '2026-01-01T00:00:00',
+    existing_attempts: '',
+    additional_context: '',
+    opportunities: [],
+  }
+
+  it('renders the available structured brief', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/api/problems/problem-brief')) return mockJson(problem)
+      if (url.endsWith('/challenge-brief')) return mockJson({
+        status: 'AVAILABLE',
+        problem_summary: 'The borehole does not operate reliably during dry periods.',
+        possible_contributing_factors: ['Pump maintenance may be inconsistent'],
+        innovation_directions: ['Community maintenance planning'],
+        investigation_questions: ['How often is the borehole unavailable?'],
+        limitations: ['The submission does not establish the cause'],
+      })
+      return mockJson({}, 404)
+    }))
+
+    window.history.pushState({}, '', '/challenges/problem-brief')
+    render(<App />)
+
+    expect(await screen.findByText('AI Challenge Brief')).toBeInTheDocument()
+    expect(screen.getByText('AI-generated · Preliminary analysis')).toBeInTheDocument()
+    expect(screen.getByText('Understanding the challenge')).toBeInTheDocument()
+    expect(screen.getByText(/does not operate reliably/i)).toBeInTheDocument()
+    expect(screen.getByText('Possible contributing factors')).toBeInTheDocument()
+    expect(screen.getByText('Innovation directions')).toBeInTheDocument()
+    expect(screen.getByText('Questions worth investigating')).toBeInTheDocument()
+  })
+
+  it('renders loading and provider-unavailable states', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/api/problems/problem-brief')) return mockJson({ ...problem, analysis_status: 'PENDING_ANALYSIS', analysis_error: 'provider unavailable' })
+      if (url.endsWith('/challenge-brief')) return mockJson({
+        status: 'PROVIDER_UNAVAILABLE',
+        problem_summary: '',
+        possible_contributing_factors: [],
+        innovation_directions: [],
+        investigation_questions: [],
+        limitations: [],
+      })
+      return mockJson({}, 404)
+    }))
+
+    window.history.pushState({}, '', '/challenges/problem-brief')
+    render(<App />)
+
+    expect(await screen.findByText(/AI analysis is temporarily unavailable/i)).toBeInTheDocument()
+  })
+
+  it('renders the not-analysed state', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/api/problems/problem-brief')) return mockJson({ ...problem, analysis_status: 'PENDING_ANALYSIS' })
+      if (url.endsWith('/challenge-brief')) return mockJson({
+        status: 'NOT_ANALYSED',
+        problem_summary: '',
+        possible_contributing_factors: [],
+        innovation_directions: [],
+        investigation_questions: [],
+        limitations: [],
+      })
+      return mockJson({}, 404)
+    }))
+
+    window.history.pushState({}, '', '/challenges/problem-brief')
+    render(<App />)
+
+    expect(await screen.findByText('This challenge has not yet been analysed by AI.')).toBeInTheDocument()
+  })
+})
+
 describe('cluster discovery', () => {
   it('renders clusters and AI-suggested labels', async () => {
     vi.stubGlobal('fetch', vi.fn(() => mockJson({
