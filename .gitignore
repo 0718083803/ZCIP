@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+test-results.xml
+junit*.xml
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local databases, backups, and exports
+*.db
+*.db-*
+*.db.*
+*.sqlite
+*.sqlite*
+*.bak
+*.backup
+*.dump
+*.sql.gz
+
+# Frontend
+node_modules/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+
+# Editors and OS
+.vscode/
+.idea/
+.history/
+.fleet/
+.DS_Store
+Thumbs.db

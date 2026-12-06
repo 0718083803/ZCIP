@@ -1,0 +1,228 @@
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+import json
+
+
+class OpportunitySchema(BaseModel):
+    title: str
+    description: str = ""
+    approaches: list[str] = Field(default_factory=list)
+    skills: list[str] = Field(default_factory=list)
+    beneficiaries: list[str] = Field(default_factory=list)
+    considerations: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+
+
+class AIAnalysisSchema(BaseModel):
+    classification: str
+    summary: str
+    known_information: list[str] = Field(default_factory=list)
+    hypotheses: list[str] = Field(default_factory=list)
+    potential_impacts: list[str] = Field(default_factory=list)
+    missing_information: list[str] = Field(default_factory=list)
+    further_investigation: list[str] = Field(default_factory=list)
+    opportunities: list[OpportunitySchema] = Field(default_factory=list)
+    solution_brief: str = ""
+    related_theme: list[str] = Field(default_factory=list)
+
+
+class ProblemCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    description: str = Field(min_length=10)
+    province: str = Field(min_length=2, max_length=100)
+    district: str = Field(min_length=2, max_length=100)
+    community: Optional[str] = None
+    province_id: Optional[str] = None
+    district_id: Optional[str] = None
+    ward_id: Optional[str] = None
+    locality_id: Optional[str] = None
+    sector: str = Field(min_length=2, max_length=100)
+    affected_population: Optional[str] = None
+    existing_attempts: str = ""
+    additional_context: str = ""
+    people_affected: Optional[int] = Field(default=None, ge=0)
+
+
+class ProblemStatusUpdate(BaseModel):
+    status: Optional[str] = None
+    verification_status: Optional[str] = None
+
+
+class InterestCreate(BaseModel):
+    person_name: Optional[str] = None
+    email: Optional[str] = None
+    organization: Optional[str] = None
+    message: Optional[str] = None
+
+
+class ProposalCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    description: str = Field(min_length=10)
+    problem_addressed: str = ""
+    proposed_approach: str = ""
+    technologies: str = ""
+    skills_required: str = ""
+    expected_beneficiaries: str = ""
+    implementation_plan: str = ""
+    potential_limitations: str = ""
+    proposer_name: Optional[str] = None
+    proposer_email: Optional[str] = None
+
+
+class OpportunityOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    title: str
+    description: Optional[str] = None
+    approaches: list[str] = Field(default_factory=list)
+    skills: list[str] = Field(default_factory=list)
+    beneficiaries: list[str] = Field(default_factory=list)
+    considerations: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+
+    @field_validator("approaches", "skills", "beneficiaries", "considerations", "limitations", "risks", mode="before")
+    @classmethod
+    def decode_json_list(cls, value):
+        if value is None:
+            return []
+        if isinstance(value, list):
+            return value
+        try:
+            parsed = json.loads(value)
+            return parsed if isinstance(parsed, list) else []
+        except (TypeError, json.JSONDecodeError):
+            return []
+
+
+class AnalysisOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    classification: Optional[str] = None
+    summary: Optional[str] = None
+    known_information: list[str] = Field(default_factory=list)
+    hypotheses: list[str] = Field(default_factory=list)
+    potential_impacts: list[str] = Field(default_factory=list)
+    missing_information: list[str] = Field(default_factory=list)
+    further_investigation: list[str] = Field(default_factory=list)
+    solution_brief: Optional[str] = None
+    related_theme: list[str] = Field(default_factory=list)
+
+    @field_validator("known_information", "hypotheses", "potential_impacts", "missing_information", "further_investigation", "related_theme", mode="before")
+    @classmethod
+    def decode_json_list(cls, value):
+        if value is None:
+            return []
+        if isinstance(value, list):
+            return value
+        try:
+            parsed = json.loads(value)
+            return parsed if isinstance(parsed, list) else []
+        except (TypeError, json.JSONDecodeError):
+            return []
+
+
+class ProblemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    title: str
+    description: str
+    province: str
+    district: str
+    province_name: Optional[str] = None
+    district_name: Optional[str] = None
+    ward_name: Optional[str] = None
+    community: Optional[str] = None
+    province_id: Optional[str] = None
+    district_id: Optional[str] = None
+    ward_id: Optional[str] = None
+    locality_id: Optional[str] = None
+    sector: str
+    affected_population: Optional[str] = None
+    existing_attempts: str
+    additional_context: str
+    people_affected: Optional[int] = None
+    status: str
+    verification_status: str
+    is_demo: bool
+    analysis_status: str
+    analysis_error: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+    analysis: Optional[AnalysisOut] = None
+    opportunities: list[OpportunityOut] = Field(default_factory=list)
+
+
+class ClusterMembershipOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    problem_id: str
+    similarity_score: float
+    match_reason: str
+    review_status: str
+    created_at: datetime
+
+
+class ClusterOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    title: str
+    core_problem: str
+    description: str
+    category: str
+    status: str
+    verification_status: str
+    created_at: datetime
+    updated_at: datetime
+    memberships: list[ClusterMembershipOut] = Field(default_factory=list)
+    member_count: int = 0
+    provinces: list[str] = Field(default_factory=list)
+    districts: list[str] = Field(default_factory=list)
+    common_themes: list[str] = Field(default_factory=list)
+
+
+class PaginatedProblemOut(BaseModel):
+    items: list[ProblemOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class PaginatedClusterOut(BaseModel):
+    items: list[ClusterOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class ClusterMembershipCreate(BaseModel):
+    problem_id: str = Field(min_length=1)
+    similarity_score: float = Field(default=0.0, ge=0.0, le=1.0)
+    match_reason: str = ""
+
+
+class ClusterReview(BaseModel):
+    status: Optional[str] = None
+    verification_status: Optional[str] = None
+    explanation: Optional[str] = None
+
+
+class ClusterMerge(BaseModel):
+    target_cluster_id: str = Field(min_length=1)
+    explanation: Optional[str] = None
+
+
+class InteractionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    status: str
+    title: Optional[str] = None
+    description: Optional[str] = None
+    person_name: Optional[str] = None
+    email: Optional[str] = None
+    organization: Optional[str] = None
+    message: Optional[str] = None
+    created_at: datetime

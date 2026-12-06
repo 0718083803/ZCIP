@@ -1,0 +1,83 @@
+.cluster-page{min-width:0}
+.cluster-disclaimer{display:flex;align-items:flex-start;gap:8px;margin:0 0 20px;padding:12px 14px;background:#eef6f2;border:1px solid #c9ddd3;color:#31564a}
+.cluster-filters{display:grid;grid-template-columns:minmax(220px,1fr) repeat(4,minmax(130px,160px)) auto;gap:8px;margin-bottom:18px}
+.cluster-filters label{display:flex;align-items:center;gap:8px;background:white;border:1px solid var(--border);padding:0 12px;min-width:0}
+.cluster-filters input,.cluster-filters select{height:44px;border:1px solid var(--border);background:white;color:var(--ink);outline:none;min-width:0}
+.cluster-filters input{border:0;width:100%}
+.cluster-filters select{padding:0 8px}
+.cluster-results-summary{color:var(--text);font-size:13px;margin:8px 0 12px}
+.cluster-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.cluster-card{min-height:280px;padding:20px;background:white;border:1px solid var(--border);border-radius:7px;color:var(--ink);text-decoration:none;display:flex;flex-direction:column}
+.cluster-card:hover{border-color:#9fb2a7;transform:translateY(-2px)}
+.cluster-card-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cluster-card h2{font-size:21px;line-height:1.25;margin:20px 0 10px}
+.cluster-card p{color:var(--text);line-height:1.55;font-size:14px}
+.cluster-status{font-size:11px;font-weight:800;padding:5px 7px;border-radius:4px;white-space:nowrap}
+.status-verified{background:#dcefe6;color:#16755e}
+.status-reviewed{background:#e8edf7;color:#465b8a}
+.status-suggested{background:#f7eedc;color:#94651a}
+.status-neutral{background:#edf0ee;color:#52605d}
+.cluster-coverage{margin-top:auto;padding-top:14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;font-size:12px;color:var(--text)}
+.cluster-coverage span,.submission-meta span{display:flex;align-items:center;gap:5px}
+.cluster-caution{margin-top:10px;font-size:11px;color:#94651a;font-weight:700}
+.pagination{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:24px}
+.pagination span{font-size:13px;color:var(--text)}
+.cluster-empty{max-width:760px;margin:20px auto}
+.cluster-detail-header{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:24px;padding:24px 0}
+.cluster-detail-header h1{font-family:Georgia,'Times New Roman',serif;font-size:48px;margin:16px 0 10px}
+.cluster-detail-header p{color:var(--text);line-height:1.6}
+.cluster-member-total{background:var(--navy);color:white;border-radius:7px;padding:20px;display:flex;flex-direction:column;justify-content:center;text-align:center}
+.cluster-member-total strong{font-size:42px}
+.cluster-member-total span{font-size:12px}
+.cluster-detail-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(250px,.65fr);gap:20px}
+.detail-section{background:white;border:1px solid var(--border);border-radius:7px;padding:24px}
+.detail-section>span{color:var(--emerald);font-size:12px;font-weight:800;text-transform:uppercase}
+.detail-section h2{font-family:Georgia,'Times New Roman',serif;font-size:28px;margin:8px 0 18px}
+.submission-card{border-top:1px solid var(--border);padding:18px 0}
+.submission-card:first-of-type{border-top:0}
+.submission-heading{display:flex;justify-content:space-between;gap:12px}
+.submission-heading h3{font-size:19px;margin:8px 0}
+.submission-date{font-size:12px;color:var(--text);white-space:nowrap}
+.submission-card>p{color:var(--text);line-height:1.55}
+.submission-meta{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px;color:var(--text)}
+.submission-meta .text-link{white-space:nowrap}
+.similarity-evidence{display:flex;flex-direction:column;gap:5px;margin-top:14px;padding:12px;background:var(--offwhite);border-left:3px solid var(--amber);font-size:13px}
+.similarity-evidence small{color:var(--text)}
+.cluster-admin-link{margin-bottom:12px}
+.admin-cluster-list{display:flex;flex-direction:column;gap:14px}
+.admin-cluster-card{background:white;border:1px solid var(--border);border-radius:7px;padding:20px}
+.admin-cluster-heading{display:flex;justify-content:space-between;gap:20px}
+.admin-cluster-heading h2{font-size:21px;margin:10px 0 6px}
+.admin-cluster-heading p{color:var(--text)}
+.admin-status{display:flex;flex-direction:column;text-align:right;white-space:nowrap}
+.admin-status b{color:var(--emerald)}
+.admin-status span{color:var(--text);font-size:12px}
+.admin-actions{display:flex;gap:8px;margin:14px 0}
+.danger{color:#8a3325;border-color:#efb6a8}
+.admin-memberships{border-top:1px solid var(--border);padding-top:14px}
+.admin-membership-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)}
+.admin-membership-row div{display:flex;flex-direction:column;gap:4px}
+.admin-membership-row a{color:var(--emerald);font-weight:700}
+.admin-membership-row small{color:var(--text)}
+.icon-button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:white;border-radius:4px;padding:8px 10px}
+.admin-cluster-tools{display:grid;grid-template-columns:minmax(220px,1fr) auto minmax(220px,1fr) auto;gap:10px;align-items:end;margin-top:16px}
+.admin-cluster-tools label{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:800}
+.admin-cluster-tools select{height:42px;border:1px solid var(--border);background:white;padding:0 8px;min-width:0}
+@media(max-width:900px){
+  .cluster-grid{grid-template-columns:1fr 1fr}
+  .cluster-filters{grid-template-columns:1fr 1fr}
+  .cluster-detail-layout{grid-template-columns:1fr}
+  .admin-cluster-tools{grid-template-columns:1fr 1fr}
+}
+@media(max-width:600px){
+  .cluster-grid{grid-template-columns:1fr}
+  .cluster-filters{grid-template-columns:1fr}
+  .cluster-detail-header{grid-template-columns:1fr}
+  .cluster-member-total{min-height:120px}
+  .cluster-detail-header h1{font-size:36px}
+  .submission-heading,.submission-meta,.admin-cluster-heading,.admin-membership-row{flex-direction:column;align-items:flex-start}
+  .admin-status{text-align:left}
+  .admin-actions,.admin-cluster-tools{grid-template-columns:1fr;display:grid}
+  .admin-actions .button,.admin-cluster-tools .button{width:100%}
+  .pagination{flex-wrap:wrap}
+}

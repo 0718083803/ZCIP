@@ -1,0 +1,8 @@
+:root { --navy:#102f35; --emerald:#16755e; --amber:#d69b38; --offwhite:#f5f7f4; --text:#52605d; --ink:#17201e; --border:#dde5df; --paper:#ffffff; font-family:'Segoe UI','Trebuchet MS',sans-serif; color:var(--ink); background:var(--offwhite); font-synthesis:none; text-rendering:optimizeLegibility; }
+*{box-sizing:border-box}
+html,body{max-width:100%;overflow-x:hidden}
+html{scroll-behavior:smooth}
+body{margin:0;min-width:320px;min-height:100vh}
+button,input,select,textarea{font:inherit}
+button,a{cursor:pointer}
+#root{min-height:100vh}
