@@ -42,5 +42,6 @@ See the root `.env.example`. The default database is local SQLite; `DATABASE_URL
 - Set a strong `ADMIN_API_KEY` outside source control for production. The application currently uses a shared key, not individual accounts or role-based authentication.
 - Local development may leave `ADMIN_API_KEY` empty.
 - CAIMEX integration code exists but no active key is included. Live provider analysis is not enabled by this repository configuration.
+- CORS allows `https://zcip.sandebrandon13.workers.dev` and the Vite origins `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, and `http://127.0.0.1:4173`. Allowed methods are `GET`, `POST`, and `PATCH`; allowed request headers are `Content-Type` and `X-Admin-Key`. Redeploy the backend for this source configuration to take effect in production.
 
 Do not commit `.env`, databases, database backups, or real submission data. Public deployments require persistent database storage, production CORS configuration, health checks, and backup/restore procedures.

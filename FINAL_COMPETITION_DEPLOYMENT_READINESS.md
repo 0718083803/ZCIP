@@ -95,9 +95,9 @@ For GitHub Pages:
 
 ### CORS
 
-- CORS is allowlisted for local Vite origins only.
-- Public frontend origin URLs are not configured.
-- A production CORS environment setting is required.
+- The backend source explicitly allows `https://zcip.sandebrandon13.workers.dev` and the supported local Vite origins.
+- Allowed methods are `GET`, `POST`, and `PATCH`; allowed request headers are `Content-Type` and `X-Admin-Key`.
+- Redeploy and verify the live backend; no production deployment was performed as part of this audit.
 
 ### Authentication
 
@@ -210,7 +210,7 @@ A public backend host requires:
 | Frontend secret exposure | PASS | No secret key is placed in frontend source |
 | Database publication | PARTIAL | `*.db` ignored, but backups use `.bak` and may be accidentally published |
 | Public production auth | PARTIAL | Shared-key protection exists; missing key returns 503 for protected operations |
-| CORS production origin | FAIL | Only localhost origins are configured |
+| CORS production origin | PARTIAL | Configured in source; live deployment must be updated and verified |
 | Private cluster notes | PASS | Audit explanations are not in public cluster response schemas |
 
 ## 7. Database persistence findings
@@ -234,7 +234,7 @@ A public backend host requires:
 3. Clean Git history if credential exposure occurred in any committed history.
 4. Add `*.bak`, test artifacts, logs, and local database backups to `.gitignore`.
 5. Replace frontend localhost API constants with `VITE_API_BASE_URL`.
-6. Configure backend CORS for the public frontend origin.
+6. Redeploy the backend with the production CORS allowlist and verify browser preflight from the public frontend origin.
 7. Configure `APP_ENV=production`.
 8. Configure a strong `ADMIN_API_KEY` before production start.
 9. Provision persistent storage or migrate to a managed database.

@@ -146,7 +146,7 @@ Source and release are described in the workbook metadata and prior project docu
 
 - This repository has not yet been published or deployed.
 - There is no GitHub Pages SPA fallback configured.
-- The backend CORS allowlist currently contains local development origins only.
+- The backend CORS allowlist includes the deployed Workers frontend origin and the supported local Vite origins; production must run the updated backend configuration.
 - Production hosting must configure an HTTPS frontend origin, a backend API origin, persistent database storage, administrative credentials, and backups.
 - GitHub Pages can host only the static frontend; it cannot host this FastAPI backend or persistent SQLite database.
 - Current live data is demonstration-only. No genuine submissions or actual clusters are available to demonstrate.

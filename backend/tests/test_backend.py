@@ -92,6 +92,48 @@ def client():
         yield test_client
 
 
+def test_cors_preflight_allows_deployed_frontend(client):
+    response = client.options(
+        "/api/problems",
+        headers={
+            "Origin": "https://zcip.sandebrandon13.workers.dev",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,x-admin-key",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://zcip.sandebrandon13.workers.dev"
+    assert "POST" in response.headers["access-control-allow-methods"]
+    allowed_headers = response.headers["access-control-allow-headers"].lower()
+    assert "content-type" in allowed_headers
+    assert "x-admin-key" in allowed_headers
+
+
+def test_cors_allows_get_from_deployed_frontend(client):
+    response = client.get(
+        "/health",
+        headers={"Origin": "https://zcip.sandebrandon13.workers.dev"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://zcip.sandebrandon13.workers.dev"
+
+
+def test_cors_rejects_unapproved_origin(client):
+    response = client.options(
+        "/api/problems",
+        headers={
+            "Origin": "https://unapproved.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "access-control-allow-origin" not in response.headers
+
+
 def valid_problem():
     return {
         "title": "Clean water interruptions",
