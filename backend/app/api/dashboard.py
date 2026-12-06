@@ -19,6 +19,8 @@ def dashboard(db: Session = Depends(get_db)):
     genuine = [problem for problem in problems if not problem.is_demo]
     demo = [problem for problem in problems if problem.is_demo]
     provinces = [problem.province for problem in genuine if problem.province]
+    districts = [problem.district for problem in genuine if problem.district]
+    wards = [problem.ward_ref.name for problem in genuine if problem.ward_ref and problem.ward_ref.name]
     sectors = [problem.sector for problem in genuine if problem.sector]
     demo_provinces = [problem.province for problem in demo if problem.province]
     demo_sectors = [problem.sector for problem in demo if problem.sector]
@@ -59,6 +61,8 @@ def dashboard(db: Session = Depends(get_db)):
         "pending_cluster_reviews": sum(1 for cluster in genuine_clusters if cluster.status == "PENDING_REVIEW"),
         "associated_cluster_submissions": genuine_membership_query.count(),
         "province_distribution": distribution(provinces),
+        "district_distribution": distribution(districts),
+        "ward_distribution": distribution(wards),
         "demo_province_distribution": distribution(demo_provinces),
         "cluster_category_distribution": distribution([cluster.category for cluster in genuine_clusters if cluster.category]),
         "sector_distribution": distribution(sectors),

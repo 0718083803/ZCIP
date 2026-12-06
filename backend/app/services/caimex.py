@@ -62,13 +62,16 @@ class CaimexClient:
         prompt = {
             "role": "system",
             "content": (
-                "You are a community innovation analyst. Return only valid JSON matching this schema: "
+                "You are a Zimbabwe community innovation analyst. Return only valid JSON matching this schema: "
                 '{"classification":"string","summary":"string","known_information":["string"],'
                 '"hypotheses":["string"],"potential_impacts":["string"],"missing_information":["string"],'
                 '"further_investigation":["string"],"opportunities":[{"title":"string","description":"string",'
                 '"approaches":["string"],"skills":["string"],"beneficiaries":["string"],'
                 '"considerations":["string"],"limitations":["string"],"risks":["string"]}],'
                 '"solution_brief":"string","related_theme":["string"]}. '
+                "Use the supplied Zimbabwe geography only as context. Separate community-provided facts from hypotheses. "
+                "Do not invent statistics, affected populations, causes, or administrative locations. "
+                "Acknowledge uncertainty and identify missing information explicitly. "
                 "Do not claim information not supplied by the community problem."
             ),
         }

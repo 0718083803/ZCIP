@@ -76,6 +76,8 @@ class Locality(Base, TimestampMixin):
 class CommunityProblem(Base, TimestampMixin):
     __tablename__ = "community_problems"
     id = Column(String, primary_key=True, default=uuid_string)
+    country_id = Column(String, ForeignKey("countries.id"), index=True)
+    country_ref = relationship("Country", foreign_keys=[country_id])
     title = Column(String, nullable=False)
     description = Column(Text, nullable=False)
     province = Column(String, nullable=False)
@@ -88,6 +90,11 @@ class CommunityProblem(Base, TimestampMixin):
     province_ref = relationship("Province", foreign_keys=[province_id])
     district_ref = relationship("District", foreign_keys=[district_id])
     ward_ref = relationship("Ward", foreign_keys=[ward_id])
+    locality_ref = relationship("Locality", foreign_keys=[locality_id])
+
+    @property
+    def country_name(self):
+        return self.country_ref.name if self.country_ref else "Zimbabwe"
 
     @property
     def province_name(self):
@@ -111,6 +118,10 @@ class CommunityProblem(Base, TimestampMixin):
     is_demo = Column(Boolean, default=False, nullable=False)
     analysis_status = Column(String, default="PENDING_ANALYSIS", nullable=False)
     analysis_error = Column(Text)
+    analysis_retry_status = Column(String, default="IDLE", nullable=False)
+    analysis_retry_started_at = Column(DateTime)
+    analysis_retry_attempt_count = Column(Integer, default=0, nullable=False)
+    analysis_retry_window_started_at = Column(DateTime)
 
     analysis = relationship("ProblemAnalysis", back_populates="problem", uselist=False, cascade="all, delete-orphan")
     opportunities = relationship("InnovationOpportunity", back_populates="problem", cascade="all, delete-orphan")

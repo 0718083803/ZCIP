@@ -133,7 +133,7 @@ def suggest_problem_clusters(db: Session, problem: CommunityProblem) -> dict:
 
         if cluster:
             add_membership(db, cluster.id, problem.id, best_result.score, best_result.reasons)
-            db.commit()
+            db.flush()
             return {"suggested": True, "cluster_id": cluster.id, "score": best_result.score, "confidence": "high" if best_result.score >= high_threshold else "low"}
 
         if best_result.score >= high_threshold:
@@ -156,8 +156,8 @@ def suggest_problem_clusters(db: Session, problem: CommunityProblem) -> dict:
             db.flush()
             add_membership(db, cluster.id, best_problem.id, best_result.score, [*best_result.reasons, "Existing report used to seed the suggested cluster"])
             add_membership(db, cluster.id, problem.id, best_result.score, best_result.reasons)
-            db.commit()
+            db.flush()
             return {"suggested": True, "cluster_id": cluster.id, "score": best_result.score, "confidence": "high" if best_result.score >= high_threshold else "low"}
 
-    db.commit()
+    db.flush()
     return {"suggested": False, "cluster_id": None, "score": matches[0][1].score if matches else 0.0, "confidence": "low"}

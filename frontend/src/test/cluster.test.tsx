@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ClusterDiscovery, ClusterDetail } from '../components/ClusterPages'
 import { ClusterAdministration } from '../components/ClusterAdministration'
+import App from '../App'
 
 const cluster = {
   id: 'cluster-1',
@@ -38,6 +39,61 @@ function mockJson(body: unknown, status = 200) {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  window.history.pushState({}, '', '/')
+})
+
+describe('Zimbabwe problem report form', () => {
+  it('preselects Zimbabwe and clears dependent location selections', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/locations/provinces')) {
+        return mockJson([
+          { id: 'province-1', name: 'Mashonaland Central', code: 'ZWMC' },
+          { id: 'province-2', name: 'Harare', code: 'ZWHA' },
+        ])
+      }
+      if (url.includes('/api/locations/districts')) {
+        return mockJson([
+          { id: 'district-1', name: 'Bindura', code: 'ZWMC01', province_id: 'province-1' },
+        ])
+      }
+      if (url.includes('/api/locations/wards')) {
+        return mockJson([
+          { id: 'ward-1', name: 'Bindura Ward', code: 'ZWMC0101', district_id: 'district-1' },
+        ])
+      }
+      return mockJson({}, 404)
+    }))
+
+    window.history.pushState({}, '', '/report')
+    render(<App />)
+
+    const country = await screen.findByLabelText('Country')
+    expect(country).toHaveValue('Zimbabwe')
+
+    const provinceSelect = screen.getByTestId('province-select')
+    const districtSelect = screen.getByTestId('district-select')
+    const wardSelect = screen.getByTestId('ward-select')
+    expect(districtSelect).toBeDisabled()
+    expect(wardSelect).toBeDisabled()
+
+    await userEvent.selectOptions(provinceSelect, 'province-1')
+    await screen.findByText('Bindura')
+    expect(districtSelect).not.toBeDisabled()
+
+    await userEvent.selectOptions(districtSelect, 'district-1')
+    await screen.findByText('Bindura Ward')
+    expect(wardSelect).not.toBeDisabled()
+
+    await userEvent.selectOptions(wardSelect, 'ward-1')
+    expect(wardSelect).toHaveValue('ward-1')
+
+    await userEvent.selectOptions(provinceSelect, 'province-2')
+    await waitFor(() => {
+      expect(districtSelect).toHaveValue('')
+      expect(wardSelect).toHaveValue('')
+    })
+  })
 })
 
 describe('cluster discovery', () => {

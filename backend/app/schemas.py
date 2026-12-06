@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 import json
@@ -32,6 +32,8 @@ class AIAnalysisSchema(BaseModel):
 class ProblemCreate(BaseModel):
     title: str = Field(min_length=3, max_length=200)
     description: str = Field(min_length=10)
+    country: str = Field(default="Zimbabwe", min_length=2, max_length=100)
+    country_id: Optional[str] = None
     province: str = Field(min_length=2, max_length=100)
     district: str = Field(min_length=2, max_length=100)
     community: Optional[str] = None
@@ -47,8 +49,8 @@ class ProblemCreate(BaseModel):
 
 
 class ProblemStatusUpdate(BaseModel):
-    status: Optional[str] = None
-    verification_status: Optional[str] = None
+    status: Optional[Literal["SUBMITTED", "PENDING_ANALYSIS", "AI_ANALYSED", "AWAITING_VERIFICATION", "VERIFIED", "REJECTED"]] = None
+    verification_status: Optional[Literal["UNVERIFIED", "AWAITING_VERIFICATION", "VERIFIED", "REJECTED"]] = None
 
 
 class InterestCreate(BaseModel):
@@ -128,6 +130,8 @@ class AnalysisOut(BaseModel):
 class ProblemOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
+    country_id: Optional[str] = None
+    country_name: Optional[str] = None
     title: str
     description: str
     province: str
@@ -198,6 +202,10 @@ class PaginatedClusterOut(BaseModel):
     offset: int
 
 
+CLUSTER_STATUSES = Literal["PENDING_REVIEW", "VERIFIED", "REJECTED", "ARCHIVED"]
+CLUSTER_VERIFICATION_STATUSES = Literal["UNVERIFIED", "AWAITING_VERIFICATION", "VERIFIED", "REJECTED"]
+
+
 class ClusterMembershipCreate(BaseModel):
     problem_id: str = Field(min_length=1)
     similarity_score: float = Field(default=0.0, ge=0.0, le=1.0)
@@ -205,8 +213,8 @@ class ClusterMembershipCreate(BaseModel):
 
 
 class ClusterReview(BaseModel):
-    status: Optional[str] = None
-    verification_status: Optional[str] = None
+    status: Optional[CLUSTER_STATUSES] = None
+    verification_status: Optional[CLUSTER_VERIFICATION_STATUSES] = None
     explanation: Optional[str] = None
 
 

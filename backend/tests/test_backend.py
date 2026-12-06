@@ -1,6 +1,8 @@
 import os
 import sys
+from datetime import datetime, timezone
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
@@ -92,6 +94,24 @@ def client():
         yield test_client
 
 
+def test_health_healthy_and_degraded(client, monkeypatch):
+    healthy = client.get("/health")
+    assert healthy.status_code == 200
+    assert healthy.json()["database"] == "connected"
+
+    class BrokenSession:
+        def execute(self, *_args, **_kwargs):
+            raise RuntimeError("controlled database failure")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(main_module, "SessionLocal", BrokenSession)
+    degraded = client.get("/health")
+    assert degraded.status_code == 503
+    assert degraded.json()["database"] == "unavailable"
+
+
 def test_cors_preflight_allows_deployed_frontend(client):
     response = client.options(
         "/api/problems",
@@ -138,8 +158,9 @@ def valid_problem():
     return {
         "title": "Clean water interruptions",
         "description": "A community well does not operate reliably during the dry season.",
-        "province": "Southern",
-        "district": "Choma",
+        "country": "Zimbabwe",
+        "province": "Mashonaland Central",
+        "district": "Mashonaland Central Test District",
         "community": "Test community",
         "sector": "Water",
         "affected_population": "Rural households",
@@ -171,7 +192,7 @@ def test_persistence_and_filtering(client, monkeypatch):
     assert detail.status_code == 200
     assert detail.json()["title"] == "Clean water interruptions"
 
-    filtered = client.get("/api/problems", params={"province": "Southern", "sector": "Water"})
+    filtered = client.get("/api/problems", params={"province": "Mashonaland Central", "sector": "Water"})
     assert filtered.status_code == 200
     assert any(item["id"] == problem_id for item in filtered.json())
 
@@ -195,6 +216,172 @@ def test_missing_key_error(monkeypatch):
     monkeypatch.delenv("CAIMEX_API_KEY", raising=False)
     with pytest.raises(CaimexMissingKeyError):
         CaimexClient().analyze(valid_problem())
+
+
+def test_malformed_ai_response_handling():
+    with pytest.raises(CaimexServiceError, match="invalid JSON"):
+        parse_ai_response("{not valid json")
+
+
+def test_caimex_timeout_handling(monkeypatch):
+    class TimeoutClient:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, *_args, **_kwargs):
+            raise httpx.ReadTimeout("controlled timeout")
+
+    monkeypatch.setenv("CAIMEX_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "Client", TimeoutClient)
+
+    with pytest.raises(CaimexServiceError, match="unreachable"):
+        CaimexClient().analyze(valid_problem())
+
+
+def test_failed_retry_preserves_successful_analysis(client, monkeypatch):
+    monkeypatch.setattr(CaimexClient, "analyze", lambda self, problem: AIAnalysisSchema(
+        classification="Water",
+        summary="Original successful analysis",
+        known_information=["Preserved fact"],
+        opportunities=[{"title": "Preserved opportunity", "description": "Preserved"}],
+        solution_brief="Preserved solution",
+        related_theme=["water"],
+    ))
+    submitted = client.post("/api/problems", json=valid_problem())
+    assert submitted.status_code == 201
+
+    db = SessionLocal()
+    try:
+        problem = db.query(CommunityProblem).filter(CommunityProblem.id == submitted.json()["id"]).one()
+        problem.analysis_status = "PENDING_ANALYSIS"
+        db.commit()
+    finally:
+        db.close()
+
+    monkeypatch.setattr(
+        CaimexClient,
+        "analyze",
+        lambda self, problem: (_ for _ in ()).throw(CaimexServiceError("controlled retry failure")),
+    )
+    retried = client.post(f"/api/problems/{submitted.json()['id']}/retry-analysis")
+
+    assert retried.status_code == 200
+    assert retried.json()["analysis_status"] == "PENDING_ANALYSIS"
+    assert retried.json()["analysis"]["summary"] == "Original successful analysis"
+
+
+def test_retry_requires_admin_key_when_configured(client, monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("ADMIN_API_KEY", "test-admin-key")
+
+    response = client.post("/api/problems/not-found/retry-analysis")
+
+    assert response.status_code == 403
+
+
+def test_retry_rejects_second_in_progress_call(client):
+    submitted = client.post("/api/problems", json=valid_problem())
+    assert submitted.status_code == 201
+    problem_id = submitted.json()["id"]
+
+    db = SessionLocal()
+    try:
+        problem = db.query(CommunityProblem).filter(CommunityProblem.id == problem_id).one()
+        problem.analysis_retry_status = "IN_PROGRESS"
+        problem.analysis_retry_started_at = datetime.now(timezone.utc)
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.post(f"/api/problems/{problem_id}/retry-analysis")
+
+    assert response.status_code == 409
+
+
+def test_retry_rate_limit(client):
+    submitted = client.post("/api/problems", json=valid_problem())
+    assert submitted.status_code == 201
+    problem_id = submitted.json()["id"]
+
+    db = SessionLocal()
+    try:
+        problem = db.query(CommunityProblem).filter(CommunityProblem.id == problem_id).one()
+        problem.analysis_retry_status = "FAILED"
+        problem.analysis_retry_attempt_count = 3
+        problem.analysis_retry_window_started_at = datetime.now(timezone.utc)
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.post(f"/api/problems/{problem_id}/retry-analysis")
+
+    assert response.status_code == 429
+
+
+def test_caimex_failure_preserves_submitted_problem(client, monkeypatch):
+    monkeypatch.setattr(
+        CaimexClient,
+        "analyze",
+        lambda self, problem: (_ for _ in ()).throw(CaimexServiceError("controlled provider failure")),
+    )
+
+    response = client.post("/api/problems", json=valid_problem())
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "SUBMITTED"
+    assert body["analysis_status"] == "PENDING_ANALYSIS"
+    assert body["analysis_error"]
+    assert client.get(f"/api/problems/{body['id']}").status_code == 200
+
+
+def test_invalid_country_and_location_ids_are_rejected(client):
+    invalid_country = valid_problem()
+    invalid_country["country"] = "Zambia"
+    assert client.post("/api/problems", json=invalid_country).status_code == 422
+
+    invalid_province = valid_problem()
+    invalid_province["province_id"] = "fabricated-province"
+    assert client.post("/api/problems", json=invalid_province).status_code == 422
+
+    invalid_district = valid_problem()
+    invalid_district["district_id"] = "fabricated-district"
+    assert client.post("/api/problems", json=invalid_district).status_code == 422
+
+    invalid_ward = valid_problem()
+    invalid_ward["ward_id"] = "fabricated-ward"
+    assert client.post("/api/problems", json=invalid_ward).status_code == 422
+
+
+def test_retry_analysis_updates_preserved_submission(client, monkeypatch):
+    monkeypatch.setattr(
+        CaimexClient,
+        "analyze",
+        lambda self, problem: (_ for _ in ()).throw(CaimexMissingKeyError("CAIMEX_API_KEY is not configured")),
+    )
+    submitted = client.post("/api/problems", json=valid_problem())
+    assert submitted.status_code == 201
+
+    monkeypatch.setattr(CaimexClient, "analyze", lambda self, problem: AIAnalysisSchema(
+        classification="Water",
+        summary="Controlled successful retry",
+        known_information=["The submitted description is preserved"],
+        opportunities=[],
+        solution_brief="Investigate the reported interruption.",
+        related_theme=["water"],
+    ))
+    retried = client.post(f"/api/problems/{submitted.json()['id']}/retry-analysis")
+
+    assert retried.status_code == 200
+    assert retried.json()["analysis_status"] == "COMPLETED"
+    assert retried.json()["status"] == "AWAITING_VERIFICATION"
+    assert retried.json()["analysis"]["summary"] == "Controlled successful retry"
 
 
 def test_location_api_invalid_ids(client):
@@ -230,7 +417,8 @@ def test_valid_geography_submission_and_compatibility(client, monkeypatch):
 
     legacy = client.post("/api/problems", json=valid_problem())
     assert legacy.status_code == 201
-    assert legacy.json()["province_name"] == "Southern" or "province_id" not in legacy.json()
+    assert legacy.json()["province_name"] == "Mashonaland Central"
+    assert legacy.json()["province_id"] is not None
 
 
 def test_importer_is_idempotent():
@@ -307,12 +495,14 @@ def test_cluster_suggestion_duplicate_membership_and_review(client):
         db.refresh(second)
 
         result = suggest_problem_clusters(db, second)
+        db.commit()
         assert result["suggested"] is True
         cluster_id = result["cluster_id"]
         memberships = db.query(ClusterMembership).filter(ClusterMembership.cluster_id == cluster_id).all()
         assert len({membership.problem_id for membership in memberships}) >= 1
 
         duplicate = suggest_problem_clusters(db, second)
+        db.commit()
         assert duplicate["suggested"] is True
         assert db.query(ClusterMembership).filter(ClusterMembership.cluster_id == cluster_id, ClusterMembership.problem_id == second.id).count() == 1
 
@@ -513,6 +703,29 @@ def test_membership_constraints_and_cluster_deletion_preserve_problems():
         db.delete(db.query(ProblemCluster).filter(ProblemCluster.id == cluster.id).one())
         db.commit()
         assert db.query(CommunityProblem).filter(CommunityProblem.id == problem.id).first() is not None
+    finally:
+        db.close()
+
+
+def test_partial_clustering_failure_rolls_back_cluster_mutations(client, monkeypatch):
+    def partial_failure(db, problem):
+        cluster = ProblemCluster(title="Partial cluster", core_problem=problem.title, category=problem.sector)
+        db.add(cluster)
+        db.flush()
+        db.add(ClusterMembership(cluster_id=cluster.id, problem_id=problem.id, similarity_score=0.9, match_reason="controlled partial mutation", review_status="PENDING_REVIEW"))
+        db.flush()
+        raise RuntimeError("controlled failure after partial clustering")
+
+    monkeypatch.setattr("backend.app.api.problems.suggest_problem_clusters", partial_failure)
+
+    response = client.post("/api/problems", json=valid_problem())
+
+    assert response.status_code == 201
+    db = SessionLocal()
+    try:
+        assert db.query(CommunityProblem).filter(CommunityProblem.id == response.json()["id"]).one() is not None
+        assert db.query(ProblemCluster).filter(ProblemCluster.title == "Partial cluster").count() == 0
+        assert db.query(ClusterMembership).count() == 0
     finally:
         db.close()
 
@@ -738,6 +951,55 @@ def test_cluster_pagination_and_public_response_contract(client):
     legacy = client.get("/api/clusters")
     assert legacy.status_code == 200
     assert isinstance(legacy.json(), list)
+
+
+def test_cluster_review_rejects_invalid_statuses(client):
+    db = SessionLocal()
+    try:
+        cluster = ProblemCluster(title="Lifecycle test", core_problem="Test", category="Water", status="PENDING_REVIEW", verification_status="UNVERIFIED")
+        db.add(cluster)
+        db.commit()
+        db.refresh(cluster)
+
+        response = client.patch(f"/api/clusters/{cluster.id}/review", json={"status":"NOT_A_STATUS"})
+        assert response.status_code == 422
+
+        valid = client.patch(f"/api/clusters/{cluster.id}/review", json={"status":"VERIFIED","verification_status":"VERIFIED"})
+        assert valid.status_code == 200
+    finally:
+        db.close()
+
+
+def test_repeat_migration_preserves_records_and_backfills_safe_country(client):
+    db = SessionLocal()
+    try:
+        country = db.query(Country).filter(Country.code == "ZW").one()
+        province = db.query(Province).filter(Province.country_id == country.id).first()
+        district = db.query(District).filter(District.province_id == province.id).first()
+
+        problem = CommunityProblem(
+            title="Migration compatibility test",
+            description="Preserve this existing submission during repeated initialization",
+            province=province.name,
+            district=district.name,
+            sector="Water",
+            province_id=province.id,
+            district_id=district.id,
+        )
+        db.add(problem)
+        db.commit()
+        db.refresh(problem)
+        problem_id = problem.id
+
+        init_db()
+        init_db()
+
+        db.expire_all()
+        preserved = db.query(CommunityProblem).filter(CommunityProblem.id == problem_id).one()
+        assert preserved.country_id == country.id
+        assert db.execute(__import__("sqlalchemy").text("PRAGMA foreign_key_check")).fetchall() == []
+    finally:
+        db.close()
 
 
 def test_cluster_administration_security_in_development_and_production(client, monkeypatch):

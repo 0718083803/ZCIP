@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 
 from .database import init_db, SessionLocal
@@ -98,4 +99,11 @@ app.include_router(clusters.router)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "database": "connected"}
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+        return {"status": "ok", "database": "connected"}
+    except Exception:
+        return Response(content='{"status":"degraded","database":"unavailable"}', status_code=503, media_type="application/json")
+    finally:
+        db.close()

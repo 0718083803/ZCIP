@@ -2,9 +2,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import District, Province, Ward
+from ..models import Country, District, Province, Ward
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
+
+
+@router.get("/countries")
+def countries(db: Session = Depends(get_db)):
+    return [
+        {"id": item.id, "name": item.name, "code": item.code}
+        for item in db.query(Country).filter(Country.active == True).order_by(Country.name).all()
+    ]
 
 
 @router.get("/provinces")

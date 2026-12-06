@@ -1,12 +1,13 @@
 import json
 import os
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from sqlalchemy import or_
+from sqlalchemy import or_, update
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import AuditLog, ChallengeInterest, CommunityProblem, District, InnovationOpportunity, ProblemAnalysis, Province, SolutionProposal, Ward
+from ..models import AuditLog, ChallengeInterest, CommunityProblem, Country, District, InnovationOpportunity, Locality, ProblemAnalysis, Province, SolutionProposal, Ward
 from ..schemas import InterestCreate, PaginatedProblemOut, ProblemCreate, ProblemOut, ProblemStatusUpdate, ProposalCreate
 from ..services.caimex import CaimexError, CaimexMissingKeyError, CaimexServiceError, CaimexClient
 from ..services.clustering import suggest_problem_clusters
@@ -14,12 +15,24 @@ from ..services.clustering import suggest_problem_clusters
 router = APIRouter(prefix="/api/problems", tags=["problems"])
 
 
+def require_retry_admin(x_admin_key: str | None) -> None:
+    admin_key = os.getenv("ADMIN_API_KEY", "")
+    environment = os.getenv("APP_ENV", "development").strip().lower()
+    if environment in {"production", "prod"} and not admin_key:
+        raise HTTPException(status_code=503, detail="Administrative authentication is not configured")
+    if admin_key and x_admin_key != admin_key:
+        raise HTTPException(status_code=403, detail="Admin key required")
+
+
 def problem_dict(problem: CommunityProblem) -> dict:
     return {
         "title": problem.title,
         "description": problem.description,
-        "province": problem.province,
-        "district": problem.district,
+        "country": problem.country_ref.name if problem.country_ref else "Zimbabwe",
+        "province": problem.province_ref.name if problem.province_ref else problem.province,
+        "district": problem.district_ref.name if problem.district_ref else problem.district,
+        "ward": problem.ward_ref.name if problem.ward_ref else None,
+        "locality": problem.locality_ref.name if problem.locality_ref else problem.community,
         "community": problem.community,
         "sector": problem.sector,
         "affected_population": problem.affected_population,
@@ -31,45 +44,92 @@ def problem_dict(problem: CommunityProblem) -> dict:
 
 @router.post("", status_code=201, response_model=ProblemOut)
 def create_problem(payload: ProblemCreate, db: Session = Depends(get_db)):
+    country = db.query(Country).filter(Country.code == "ZW").first()
+    if not country:
+        country = db.query(Country).filter(Country.name.ilike("Zimbabwe")).first()
+    if not country:
+        raise HTTPException(status_code=503, detail="Zimbabwe geography is not initialized")
+    if payload.country_id and payload.country_id != country.id:
+        raise HTTPException(status_code=422, detail="Country must be Zimbabwe")
+    if payload.country.strip().lower() not in {"zimbabwe", "zw"}:
+        raise HTTPException(status_code=422, detail="Country must be Zimbabwe")
+
+    province = None
     if payload.province_id:
-        province = db.query(Province).filter(Province.id == payload.province_id).first()
+        province = db.query(Province).filter(Province.id == payload.province_id, Province.country_id == country.id, Province.active == True).first()
         if not province:
             raise HTTPException(status_code=422, detail="Province not found")
+        if province.name.strip().lower() != payload.province.strip().lower():
+            raise HTTPException(status_code=422, detail="Province name does not match the selected province")
+    else:
+        province = db.query(Province).filter(Province.name.ilike(payload.province.strip()), Province.country_id == country.id, Province.active == True).first()
+        if not province:
+            raise HTTPException(status_code=422, detail="Province not found")
+
+    district = None
     if payload.district_id:
-        district = db.query(District).filter(District.id == payload.district_id).first()
+        district = db.query(District).filter(District.id == payload.district_id, District.province_id == province.id, District.active == True).first()
         if not district:
-            raise HTTPException(status_code=422, detail="District not found")
-        if payload.province_id and district.province_id != payload.province_id:
-            raise HTTPException(status_code=422, detail="District does not belong to the selected province")
+            raise HTTPException(status_code=422, detail="District not found or does not belong to the selected province")
+        if district.name.strip().lower() != payload.district.strip().lower():
+            raise HTTPException(status_code=422, detail="District name does not match the selected district")
+    else:
+        district = db.query(District).filter(District.name.ilike(payload.district.strip()), District.province_id == province.id, District.active == True).first()
+        if not district:
+            raise HTTPException(status_code=422, detail="District not found or does not belong to the selected province")
+
+    ward = None
     if payload.ward_id:
-        ward = db.query(Ward).filter(Ward.id == payload.ward_id).first()
+        ward = db.query(Ward).filter(Ward.id == payload.ward_id, Ward.district_id == district.id, Ward.active == True).first()
         if not ward:
-            raise HTTPException(status_code=422, detail="Ward not found")
-        if payload.district_id and ward.district_id != payload.district_id:
-            raise HTTPException(status_code=422, detail="Ward does not belong to the selected district")
-    problem = CommunityProblem(**payload.model_dump(), status="PENDING_ANALYSIS", verification_status="UNVERIFIED", is_demo=False, analysis_status="PENDING_ANALYSIS")
+            raise HTTPException(status_code=422, detail="Ward not found or does not belong to the selected district")
+
+    locality = None
+    if payload.locality_id:
+        locality = db.query(Locality).filter(Locality.id == payload.locality_id, Locality.active == True).first()
+        if not locality:
+            raise HTTPException(status_code=422, detail="Locality not found")
+        if locality.ward_id:
+            if not ward or locality.ward_id != ward.id:
+                raise HTTPException(status_code=422, detail="Locality does not belong to the selected ward")
+        if locality.district_id and locality.district_id != district.id:
+            raise HTTPException(status_code=422, detail="Locality does not belong to the selected district")
+
+    problem_data = payload.model_dump()
+    problem_data.pop("country", None)
+    problem_data.pop("country_id", None)
+    problem_data.update({
+        "country_id": country.id,
+        "province_id": province.id,
+        "district_id": district.id,
+        "ward_id": ward.id if ward else None,
+        "locality_id": locality.id if locality else None,
+        "province": province.name,
+        "district": district.name,
+    })
+    problem = CommunityProblem(**problem_data, status="PENDING_ANALYSIS", verification_status="UNVERIFIED", is_demo=False, analysis_status="PENDING_ANALYSIS")
     db.add(problem)
     db.commit()
     db.refresh(problem)
 
     try:
-        suggest_problem_clusters(db, problem)
+        with db.begin_nested():
+            suggest_problem_clusters(db, problem)
+        db.commit()
+        db.refresh(problem)
     except Exception:
         db.rollback()
         db.refresh(problem)
 
     try:
         analysis = CaimexClient().analyze(problem_dict(problem))
-    except CaimexMissingKeyError as exc:
+    except (CaimexMissingKeyError, CaimexServiceError) as exc:
         problem.analysis_status = "PENDING_ANALYSIS"
+        problem.status = "SUBMITTED"
         problem.analysis_error = str(exc)
         db.commit()
-        raise HTTPException(status_code=503, detail="AI analysis provider is not configured")
-    except CaimexServiceError as exc:
-        problem.analysis_status = "PENDING_ANALYSIS"
-        problem.analysis_error = str(exc)
-        db.commit()
-        raise HTTPException(status_code=503, detail="AI analysis provider is unavailable")
+        db.refresh(problem)
+        return problem
 
     problem_analysis = ProblemAnalysis(
         problem_id=problem.id,
@@ -103,6 +163,113 @@ def create_problem(payload: ProblemCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(problem)
     return problem
+
+
+@router.post("/{problem_id}/retry-analysis", response_model=ProblemOut)
+def retry_problem_analysis(problem_id: str, db: Session = Depends(get_db), x_admin_key: str | None = Header(default=None)):
+    require_retry_admin(x_admin_key)
+
+    now = datetime.now(timezone.utc)
+    problem = db.query(CommunityProblem).filter(CommunityProblem.id == problem_id).first()
+    if not problem:
+        raise HTTPException(status_code=404, detail="Problem not found")
+
+    if problem.analysis_status == "COMPLETED" and problem.analysis:
+        return problem
+
+    if problem.analysis_retry_status == "IN_PROGRESS":
+        started = problem.analysis_retry_started_at
+        if started and started.tzinfo is None:
+            started = started.replace(tzinfo=timezone.utc)
+        if not started or now - started < timedelta(minutes=15):
+            raise HTTPException(status_code=409, detail="Analysis retry is already in progress")
+
+    window_started = problem.analysis_retry_window_started_at
+    if window_started and window_started.tzinfo is None:
+        window_started = window_started.replace(tzinfo=timezone.utc)
+    if not window_started or now - window_started >= timedelta(minutes=5):
+        window_started = now
+        attempt_count = 1
+    else:
+        attempt_count = (problem.analysis_retry_attempt_count or 0) + 1
+    if attempt_count > 3:
+        raise HTTPException(status_code=429, detail="Analysis retry rate limit exceeded")
+
+    claimed = db.execute(
+        update(CommunityProblem)
+        .where(CommunityProblem.id == problem_id)
+        .where(or_(
+            CommunityProblem.analysis_retry_status != "IN_PROGRESS",
+            CommunityProblem.analysis_retry_started_at.is_(None),
+            CommunityProblem.analysis_retry_started_at < now - timedelta(minutes=15),
+        ))
+        .values(
+            analysis_retry_status="IN_PROGRESS",
+            analysis_retry_started_at=now,
+            analysis_retry_window_started_at=window_started,
+            analysis_retry_attempt_count=attempt_count,
+        )
+    )
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Analysis retry is already in progress")
+    db.commit()
+
+    try:
+        analysis = CaimexClient().analyze(problem_dict(problem))
+    except (CaimexMissingKeyError, CaimexServiceError):
+        problem.analysis_status = "PENDING_ANALYSIS"
+        problem.analysis_retry_status = "FAILED"
+        problem.analysis_error = "AI analysis retry is pending; the provider is unavailable"
+        db.commit()
+        db.refresh(problem)
+        return problem
+
+    try:
+        with db.begin_nested():
+            if problem.analysis:
+                db.delete(problem.analysis)
+            for opportunity in list(problem.opportunities):
+                db.delete(opportunity)
+            db.flush()
+
+            problem_analysis = ProblemAnalysis(
+                problem_id=problem.id,
+                classification=analysis.classification,
+                summary=analysis.summary,
+                known_information=json.dumps(analysis.known_information, ensure_ascii=False),
+                hypotheses=json.dumps(analysis.hypotheses, ensure_ascii=False),
+                potential_impacts=json.dumps(analysis.potential_impacts, ensure_ascii=False),
+                missing_information=json.dumps(analysis.missing_information, ensure_ascii=False),
+                further_investigation=json.dumps(analysis.further_investigation, ensure_ascii=False),
+                solution_brief=analysis.solution_brief,
+                related_theme=json.dumps(analysis.related_theme, ensure_ascii=False),
+                raw_response=analysis.model_dump_json(),
+            )
+            db.add(problem_analysis)
+            for item in analysis.opportunities:
+                db.add(InnovationOpportunity(
+                    problem_id=problem.id,
+                    title=item.title,
+                    description=item.description,
+                    approaches=json.dumps(item.approaches, ensure_ascii=False),
+                    skills=json.dumps(item.skills, ensure_ascii=False),
+                    beneficiaries=json.dumps(item.beneficiaries, ensure_ascii=False),
+                    considerations=json.dumps(item.considerations, ensure_ascii=False),
+                    limitations=json.dumps(item.limitations, ensure_ascii=False),
+                    risks=json.dumps(item.risks, ensure_ascii=False),
+                ))
+            problem.status = "AWAITING_VERIFICATION"
+            problem.analysis_status = "COMPLETED"
+            problem.analysis_retry_status = "COMPLETED"
+            problem.analysis_error = None
+            db.flush()
+        db.commit()
+        db.refresh(problem)
+        return problem
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="Analysis result could not be stored")
 
 
 @router.get("", response_model=list[ProblemOut] | PaginatedProblemOut)
